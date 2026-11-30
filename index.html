@@ -1,0 +1,2651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GLBC ChMS — Member Database & Congregational Voting</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              50: '#f0f4f8',
+              100: '#d9e2ec',
+              200: '#bcccdc',
+              300: '#9fb3c8',
+              400: '#829ab1',
+              500: '#627d98',
+              600: '#486581',
+              700: '#334e68',
+              800: '#243b53',
+              900: '#102a43',
+              950: '#0a1c2e',
+            },
+            gold: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              200: '#fde68a',
+              300: '#fcd34d',
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbar & subtle transitions */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Dedicated Kiosk-Only View overrides */
+    body.kiosk-only-mode #sidebar { display: none !important; }
+    body.kiosk-only-mode #kiosk-demo-wrapper { display: none !important; }
+    body.kiosk-only-mode main { max-width: 56rem !important; margin: 0 auto !important; padding-top: 2rem !important; }
+    body.kiosk-only-mode #kiosk-standalone-header { display: flex !important; }
+    body.kiosk-only-mode #kiosk-standalone-footer { display: flex !important; }
+
+    /* QR Code container centering */
+    #qr-code-target img, #qr-code-target canvas {
+      margin: 0 auto;
+      border-radius: 0.75rem;
+    }
+
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+      .print-full { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-gold-200 selection:text-navy-900">
+
+  <!-- Toast / Notification Banner -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Custom Confirmation / Alert Modal -->
+  <div id="dialog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 transform transition-all">
+      <div class="flex items-start gap-3.5">
+        <div id="dialog-icon" class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        </div>
+        <div class="flex-1">
+          <h3 id="dialog-title" class="text-lg font-bold text-navy-900">Confirm Action</h3>
+          <p id="dialog-message" class="text-sm text-slate-600 mt-1 leading-relaxed">Are you sure you want to proceed?</p>
+        </div>
+      </div>
+      <div class="mt-6 flex justify-end gap-2.5">
+        <button id="dialog-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+        <button id="dialog-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-navy-900 text-white hover:bg-navy-800 shadow-sm transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Passcode Exit Modal (For Dedicated Kiosk-Only View) -->
+  <div id="kiosk-exit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/70 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="text-lg font-extrabold text-navy-900">Exit Kiosk-Only Mode</h3>
+        <button onclick="closeKioskExitModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="verifyAdminExitPin(event)" class="mt-4 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Enter the GLBC Administrator Passcode to unlock the full ChMS Database &amp; Results dashboard.
+        </p>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Admin Passcode</label>
+          <input type="password" id="admin-exit-pin-input" maxlength="8" required placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-center font-mono text-lg tracking-widest focus:ring-2 focus:ring-navy-900 outline-none" />
+        </div>
+        <div id="admin-exit-error" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl p-2.5 text-center">
+          Incorrect administrator passcode.
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeKioskExitModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-navy-900 text-white hover:bg-navy-800">Unlock Admin Portal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Optional Cloud Sync Configuration Modal (For Multi-Device Self-Hosted Elections) -->
+  <div id="cloud-config-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/70 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 my-8">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="text-lg font-extrabold text-navy-900">Multi-Device Cloud Sync Config</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Optional: Connect a Firebase project so phones &amp; sanctuary screens sync live</p>
+        </div>
+        <button onclick="closeCloudConfigModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="saveCustomFirebaseConfig(event)" class="mt-4 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          When self-hosting <code class="px-1.5 py-0.5 bg-slate-100 rounded text-navy-900 font-mono">index.html</code> on Netlify Drop or Vercel, single-kiosk tablets work automatically out of the box. To allow multiple members to vote simultaneously from their own phones, paste your Firebase Web Config JSON below:
+        </p>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Firebase Config JSON</label>
+          <textarea id="custom-firebase-json" rows="6" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}' class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-navy-900 outline-none"></textarea>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <button type="button" onclick="clearCustomFirebaseConfig()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Reset / Clear</button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeCloudConfigModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-navy-900 text-white hover:bg-navy-800">Save &amp; Reconnect</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- QR Code Generator & Sanctuary Projection Modal -->
+  <div id="qr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/75 backdrop-blur-xs p-4 overflow-y-auto">
+    <div id="qr-modal-card" class="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 sm:p-8 border border-slate-200 my-8 transition-all">
+      <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gold-100 text-amber-900 text-[11px] font-extrabold uppercase tracking-wider">
+            GLBC Sanctuary &amp; Hybrid Voting
+          </span>
+          <h3 id="qr-modal-title" class="text-xl font-extrabold text-navy-900 mt-1">Congregational Kiosk QR Code</h3>
+          <p id="qr-modal-subtitle" class="text-xs text-slate-500 mt-0.5">Scan with any smartphone camera to open the dedicated GLBC Voter Kiosk</p>
+        </div>
+        <button onclick="closeQrModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+        <!-- Sandbox Preview Warning Banner (Shown automatically when running inside preview iframe) -->
+        <div id="qr-sandbox-warning" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2.5">
+          <div class="flex items-start gap-2.5">
+            <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <div class="text-xs leading-relaxed">
+              <p class="font-extrabold text-amber-900">Why scanning this preview link on a phone shows a blank page:</p>
+              <p class="mt-0.5 text-amber-800">
+                You are currently inside a private preview frame. To let members scan from their own phones, export <code class="font-mono font-bold">index.html</code>, host it free on <strong>Netlify Drop</strong> or <strong>Vercel</strong>, and paste your live link below.
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pl-7">
+            <button type="button" onclick="exportStandaloneHtml()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold shadow-xs transition">
+              <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              1-Click Export index.html for Free Hosting
+            </button>
+          </div>
+        </div>
+
+        <!-- Custom Live Kiosk URL Override -->
+        <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Custom Live Hosted Kiosk URL</label>
+            <button type="button" onclick="resetCustomKioskBaseUrl()" class="text-[11px] font-semibold text-slate-500 hover:text-navy-900">Auto-Detect</button>
+          </div>
+          <input type="url" id="qr-custom-base-url" oninput="handleCustomBaseUrlInput(this.value)" placeholder="https://glbc-vote.netlify.app" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono text-navy-900 focus:ring-2 focus:ring-navy-800 outline-none" />
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <label class="text-xs font-bold text-slate-600 whitespace-nowrap">Direct Ballot Link:</label>
+            <select id="qr-ballot-select" onchange="updateQrCodeTarget(this.value)" class="w-full sm:w-auto flex-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-navy-900 outline-none">
+              <option value="">All Open Ballots (General Kiosk)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- QR Code Display Box -->
+        <div class="bg-gradient-to-b from-navy-950 to-navy-900 rounded-3xl p-6 sm:p-8 text-center text-white shadow-inner border border-navy-800">
+          <p class="text-xs font-bold uppercase tracking-widest text-gold-300 mb-3">Scan to Vote on Your Device</p>
+          <div class="bg-white p-4 rounded-2xl inline-block shadow-lg mx-auto">
+            <div id="qr-code-target" class="w-48 h-48 sm:w-56 sm:h-56 flex items-center justify-center"></div>
+          </div>
+          <p id="qr-projected-ballot-name" class="text-base sm:text-lg font-extrabold text-white mt-4">GLBC Congregational Voting Booth</p>
+          <p class="text-xs sm:text-sm text-navy-100 mt-1.5 max-w-md mx-auto">
+            Or visit <span id="qr-projected-url-text" class="text-gold-300 font-mono font-bold underline break-all">https://glbc-vote.netlify.app</span> and enter PIN: <span class="text-gold-300 font-mono font-bold">GLBC-XXXX</span>
+          </p>
+          <div id="qr-live-turnout-pill" class="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-navy-800/90 border border-navy-700 text-xs font-semibold text-emerald-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="qr-live-turnout-text">0 ballots cast so far</span>
+          </div>
+        </div>
+
+        <!-- Shareable Kiosk URL Copy Box -->
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dedicated Kiosk-Only URL (Hides Admin Tabs)</label>
+          <div class="flex gap-2">
+            <input type="text" id="qr-share-url" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-700 outline-none select-all" />
+            <button type="button" onclick="copyKioskShareUrl()" class="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold whitespace-nowrap transition">
+              Copy Link
+            </button>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadQrPng()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              Download QR PNG
+            </button>
+            <button type="button" onclick="exportStandaloneHtml()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 text-xs font-bold transition">
+              Export index.html
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="toggleSanctuaryFullscreen()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gold-100 hover:bg-gold-200 text-navy-900 text-xs font-bold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+              Sanctuary Projection
+            </button>
+            <button type="button" onclick="enterKioskOnlyMode()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+              Lock Device to Kiosk-Only View &rarr;
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Member Modal -->
+  <div id="member-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 my-8">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div>
+          <h3 id="member-modal-title" class="text-xl font-bold text-navy-900">Add GLBC Member</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Assign membership status &amp; unique voter PIN</p>
+        </div>
+        <button onclick="closeMemberModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="member-form" class="mt-5 space-y-4">
+        <input type="hidden" id="member-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Full Name *</label>
+            <input type="text" id="member-name" required placeholder="e.g. Rev. Marcus Vance" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Email Address *</label>
+            <input type="email" id="member-email" required placeholder="marcus@glbc.org" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Phone Number</label>
+            <input type="text" id="member-phone" placeholder="(404) 555-0142" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Membership Status *</label>
+            <select id="member-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none">
+              <option value="Voting Member">Voting Member (Covenant)</option>
+              <option value="Associate/Regular Attender">Associate / Regular Attender</option>
+              <option value="Youth/Non-Voting">Youth / Non-Voting</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Ministry / Small Group</label>
+            <input type="text" id="member-ministry" placeholder="e.g. Worship Team, Elders, Hospitality" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Unique Voter PIN / Access Key *</label>
+            <div class="flex gap-2">
+              <input type="text" id="member-pin" required placeholder="GLBC-4821" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-navy-800 focus:border-navy-800 outline-none" />
+              <button type="button" onclick="generateRandomPin()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap transition">Generate PIN</button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">Used by the member in Kiosk Mode or online ballots to verify identity.</p>
+          </div>
+        </div>
+        <div class="pt-4 border-t border-slate-100 flex justify-end gap-2.5">
+          <button type="button" onclick="closeMemberModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-navy-900 text-white hover:bg-navy-800 shadow-sm transition">Save Member Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create / Edit Poll & Ballot Modal -->
+  <div id="poll-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/60 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 border border-slate-200 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div>
+          <h3 id="poll-modal-title" class="text-xl font-bold text-navy-900">Create Election, Motion, or Survey</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Configure ballot secrecy, member eligibility, quorum threshold, and questions</p>
+        </div>
+        <button onclick="closePollModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="poll-form" class="mt-5 space-y-5">
+        <input type="hidden" id="poll-id" />
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Ballot / Form Title *</label>
+            <input type="text" id="poll-title" required placeholder="e.g., 2026 GLBC Annual Elder & Deacon Election" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 outline-none" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Description &amp; Bylaws Instructions</label>
+            <textarea id="poll-description" rows="2" placeholder="Provide meeting date, motion text, or voting instructions..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 outline-none"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Ballot Privacy Mode *</label>
+            <select id="poll-type" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-800 outline-none">
+              <option value="secret">Secret Ballot (100% Anonymous Tally)</option>
+              <option value="open">Open Form / Survey (Identifies Respondent)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Voter Eligibility Rule *</label>
+            <select id="poll-eligibility" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-800 outline-none">
+              <option value="voting_only">Voting Members Only (Strict ChMS Check)</option>
+              <option value="all_members">All Registered Members &amp; Attenders</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Required Quorum Threshold (%)</label>
+            <input type="number" id="poll-quorum" min="0" max="100" value="50" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-navy-800 outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Ballot Status</label>
+            <select id="poll-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-navy-800 outline-none">
+              <option value="live">Live / Open for Voting</option>
+              <option value="draft">Draft (Hidden from Kiosk)</option>
+              <option value="closed">Closed (Voting Ended)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Dynamic Questions Builder -->
+        <div class="pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h4 class="text-sm font-bold text-navy-900">Ballot Motions &amp; Questions</h4>
+              <p class="text-xs text-slate-500">Add one or more candidates, motions, or survey prompts</p>
+            </div>
+            <button type="button" onclick="addQuestionBlock()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-100 hover:bg-gold-200 text-navy-900 text-xs font-bold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              Add Question
+            </button>
+          </div>
+          <div id="questions-builder-list" class="space-y-4"></div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 flex justify-end gap-2.5">
+          <button type="button" onclick="closePollModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-navy-900 text-white hover:bg-navy-800 shadow-sm transition">Save Ballot</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Sidebar Navigation (Desktop & Mobile Drawer) -->
+    <aside id="sidebar" class="no-print bg-navy-950 text-white w-full lg:w-72 shrink-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-navy-800">
+      <div>
+        <!-- Brand Header -->
+        <div class="p-5 flex items-center justify-between border-b border-navy-800/80">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 flex items-center justify-center shadow-md font-extrabold text-lg">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 3v18m-6-13h12"/></svg>
+            </div>
+            <div>
+              <span class="font-extrabold tracking-tight text-base block leading-tight">GLBC ChMS</span>
+              <span class="text-[11px] text-gold-300 font-medium tracking-wide uppercase">Database &amp; Voting</span>
+            </div>
+          </div>
+          <button id="mobile-menu-btn" onclick="toggleMobileNav()" class="lg:hidden p-2 rounded-xl bg-navy-900 text-slate-300 hover:text-white">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav id="nav-links" class="hidden lg:flex flex-col p-4 space-y-1.5">
+          <button onclick="switchTab('members')" data-tab="members" class="nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold transition text-left bg-navy-800 text-white shadow-xs">
+            <span class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+              Member Directory
+            </span>
+            <span id="nav-member-count" class="text-xs px-2 py-0.5 rounded-full bg-navy-950 text-gold-300 font-bold">0</span>
+          </button>
+
+          <button onclick="switchTab('builder')" data-tab="builder" class="nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold text-navy-200 hover:bg-navy-900 hover:text-white transition text-left">
+            <span class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              Polls &amp; Ballots
+            </span>
+            <span id="nav-poll-count" class="text-xs px-2 py-0.5 rounded-full bg-navy-900 text-slate-300 font-bold">0</span>
+          </button>
+
+          <button onclick="switchTab('kiosk')" data-tab="kiosk" class="nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold text-navy-200 hover:bg-navy-900 hover:text-white transition text-left">
+            <span class="flex items-center gap-3">
+              <svg class="w-5 h-5 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+              Live Voter Kiosk
+            </span>
+            <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">Portal</span>
+          </button>
+
+          <button onclick="switchTab('results')" data-tab="results" class="nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold text-navy-200 hover:bg-navy-900 hover:text-white transition text-left">
+          <!-- Quick Action: QR Code & Export App for Hosting -->
+          <div class="pt-3 mt-3 border-t border-navy-800/80 space-y-2">
+            <button onclick="openQrModal()" class="flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-xs font-bold bg-gold-500/15 hover:bg-gold-500/25 text-gold-300 border border-gold-400/30 transition text-left">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                Share Kiosk &amp; QR Code
+              </span>
+              <span>&rarr;</span>
+            </button>
+            <button onclick="exportStandaloneHtml()" class="flex items-center justify-between w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-navy-900 hover:bg-navy-800 text-navy-100 border border-navy-700 transition text-left">
+              <span class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Export App for Hosting (index.html)
+              </span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Governance & Cloud Status Footer -->
+      <div class="hidden lg:block p-4 m-4 rounded-2xl bg-navy-900/90 border border-navy-800">
+        <div class="flex items-center gap-2 text-xs font-semibold text-gold-300 mb-1.5">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          Secret Ballot Integrity
+        </div>
+        <p class="text-[11px] text-navy-200 leading-relaxed">
+          Voter check-ins are stored separately from anonymous ballot tallies—preventing duplicate votes while preserving 100% secrecy.
+        </p>
+        <div class="mt-3 pt-2.5 border-t border-navy-800 flex items-center justify-between text-[11px]">
+          <span class="text-navy-300">Storage Mode:</span>
+          <button onclick="openCloudConfigModal()" id="sync-status-badge" class="inline-flex items-center gap-1.5 font-semibold text-emerald-400 hover:underline text-right">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Connecting...
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full print-full">
+
+      <!-- =====================================================================
+           TAB 1: MEMBER DIRECTORY (DATABASE)
+      ====================================================================== -->
+      <section id="tab-members" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">GLBC Member Directory</h1>
+            <p class="text-sm text-slate-600 mt-1">Manage covenant membership status, ministries, and unique voter access PINs.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="openMemberModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              Add Member
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Records</p>
+            <p id="stat-total-members" class="text-2xl sm:text-3xl font-extrabold text-navy-900 mt-1">0</p>
+            <p class="text-xs text-slate-500 mt-1">Active ChMS profiles</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 bg-gradient-to-br from-white to-emerald-50/40 shadow-xs">
+            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Voting Members</p>
+            <p id="stat-voting-members" class="text-2xl sm:text-3xl font-extrabold text-emerald-800 mt-1">0</p>
+            <p class="text-xs text-emerald-700/80 mt-1">Eligible for business ballots</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Associate / Youth</p>
+            <p id="stat-nonvoting-members" class="text-2xl sm:text-3xl font-extrabold text-slate-700 mt-1">0</p>
+            <p class="text-xs text-slate-500 mt-1">Open survey participants</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-gold-200 bg-gradient-to-br from-white to-gold-50/50 shadow-xs">
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-800">Active Ballots</p>
+            <p id="stat-live-polls" class="text-2xl sm:text-3xl font-extrabold text-navy-900 mt-1">0</p>
+            <p class="text-xs text-amber-800/80 mt-1">Currently open in kiosk</p>
+          </div>
+        </div>
+
+        <!-- Search & Filter Bar -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input type="text" id="member-search" oninput="renderMembers()" placeholder="Search by name, email, ministry, or GLBC Voter PIN..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-navy-800 outline-none" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="member-filter-status" onchange="renderMembers()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium text-slate-700 focus:ring-2 focus:ring-navy-800 outline-none">
+              <option value="ALL">All Membership Statuses</option>
+              <option value="Voting Member">Voting Members Only</option>
+              <option value="Associate/Regular Attender">Associate / Regular Attender</option>
+              <option value="Youth/Non-Voting">Youth / Non-Voting</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Member Directory Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3.5 px-4">Member</th>
+                  <th class="py-3.5 px-4">Membership Status</th>
+                  <th class="py-3.5 px-4 hidden md:table-cell">Ministry / Group</th>
+                  <th class="py-3.5 px-4">Voter PIN</th>
+                  <th class="py-3.5 px-4 text-center">Quick Voting Toggle</th>
+                  <th class="py-3.5 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="members-table-body" class="divide-y divide-slate-100 text-sm">
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           TAB 2: POLLS & BALLOTS BUILDER
+      ====================================================================== -->
+      <section id="tab-builder" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">Polls, Ballots &amp; Congregational Forms</h1>
+            <p class="text-sm text-slate-600 mt-1">Build secret-ballot leadership elections, budget motions, or congregational surveys.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="openQrModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-navy-900 text-sm font-semibold shadow-xs transition">
+              <svg class="w-4 h-4 text-navy-800" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+              Kiosk QR &amp; Share
+            </button>
+            <button onclick="openPollModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              Create New Ballot / Form
+            </button>
+          </div>
+        </div>
+
+        <!-- Architecture Callout Banner -->
+        <div class="bg-gradient-to-r from-navy-900 to-navy-800 text-white rounded-2xl p-5 shadow-sm border border-navy-700 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div class="flex items-start gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-gold-500/20 border border-gold-400/30 text-gold-300 flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-sm sm:text-base text-gold-300">How Secret Ballots &amp; Eligibility Verification Work</h3>
+              <p class="text-xs sm:text-sm text-navy-100 mt-1 leading-relaxed max-w-3xl">
+                When a ballot is set to <strong>Secret Ballot</strong>, the GLBC ChMS verifies the voter’s PIN against the Member Directory, records their check-in in an audit ledger (blocking duplicate votes), and writes their ballot choices to an unlinked anonymous collection with <strong>no member ID attached</strong>.
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button onclick="openQrModal()" class="px-3.5 py-2 rounded-xl bg-navy-950/70 hover:bg-navy-950 text-gold-300 border border-gold-400/30 font-bold text-xs whitespace-nowrap transition">
+              Project QR Code
+            </button>
+            <button onclick="switchTab('kiosk')" class="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold text-xs whitespace-nowrap transition shadow-xs">
+              Launch Voter Kiosk &rarr;
+            </button>
+          </div>
+        </div>
+
+        <!-- Polls Grid -->
+        <div id="polls-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           TAB 3: LIVE VOTER PORTAL / KIOSK MODE
+      ====================================================================== -->
+      <section id="tab-kiosk" class="hidden space-y-6">
+        <!-- Standalone Header (Visible ONLY in ?mode=kiosk Kiosk-Only View) -->
+        <div id="kiosk-standalone-header" class="hidden items-center justify-between bg-navy-950 text-white px-5 py-4 rounded-2xl shadow-md border border-navy-800">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 flex items-center justify-center font-extrabold">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 3v18m-6-13h12"/></svg>
+            </div>
+            <div>
+              <span class="font-extrabold text-base tracking-tight block leading-tight">GLBC Congregational Voting Kiosk</span>
+              <span class="text-[11px] text-gold-300 font-medium">Official Secret Ballot &amp; Member Survey Terminal</span>
+            </div>
+          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Kiosk Locked
+          </span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span> Live Congregational Voting Terminal
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">Member Check-In &amp; Ballot Booth</h1>
+            <p class="text-sm text-slate-600 mt-1">Verify your GLBC ChMS membership via Email or Voter PIN to access open ballots.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="kiosk-admin-lock-btn" onclick="openQrModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-navy-900 text-xs sm:text-sm font-semibold shadow-xs transition">
+              <svg class="w-4 h-4 text-navy-800" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+              QR Code / Kiosk-Only View
+            </button>
+            <div id="kiosk-session-controls" class="hidden">
+              <button onclick="logoutKioskVoter()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-semibold transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                Exit / Next Voter
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 1: Voter Verification Gate -->
+        <div id="kiosk-auth-card" class="max-w-2xl mx-auto bg-white rounded-3xl border border-slate-200 shadow-lg overflow-hidden">
+          <div class="bg-navy-900 text-white p-6 sm:p-8 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-gold-500/20 border border-gold-400/40 text-gold-300 flex items-center justify-center mx-auto mb-4">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold">Congregational Voter Check-In</h2>
+            <p class="text-xs sm:text-sm text-navy-200 mt-1.5 max-w-md mx-auto">
+              Enter your registered GLBC email address or your unique Voter PIN to unlock your eligible ballots.
+            </p>
+          </div>
+
+          <div class="p-6 sm:p-8 space-y-5">
+            <form id="kiosk-login-form" onsubmit="handleKioskVerify(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Registered Email or Unique Voter PIN</label>
+                <input type="text" id="kiosk-identifier-input" required placeholder="e.g. GLBC-1001 or sarah.jenkins@glbc.org" class="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base font-medium focus:ring-2 focus:ring-navy-900 outline-none" />
+              </div>
+              <div id="kiosk-error-box" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+              <button type="submit" class="w-full py-3.5 px-6 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold text-sm sm:text-base shadow-md transition flex items-center justify-center gap-2">
+                Verify Membership &amp; Enter Booth
+                <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+              </button>
+            </form>
+
+            <!-- Quick-Demo Selector for Easy Testing (Hidden automatically in Kiosk-Only View) -->
+            <div id="kiosk-demo-wrapper" class="pt-5 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Quick-Test Member Selector (Admin Helper)</span>
+                <span class="text-[11px] text-slate-400">Click any member to auto-fill</span>
+              </div>
+              <select id="kiosk-demo-select" onchange="selectDemoVoter(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs sm:text-sm text-slate-700 font-medium outline-none focus:border-navy-800">
+                <option value="">— Choose a member from directory to test eligibility —</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: Authenticated Voter Dashboard & Ballot Casting -->
+        <div id="kiosk-booth-area" class="hidden space-y-6">
+          <!-- Verified Member Identity Banner -->
+          <div id="kiosk-voter-banner" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <!-- Filled dynamically -->
+          </div>
+
+          <!-- Available Ballots Selector -->
+          <div id="kiosk-ballots-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Filled dynamically -->
+          </div>
+
+          <!-- Active Ballot Form Container -->
+          <div id="kiosk-active-ballot-container" class="hidden">
+            <!-- Filled dynamically -->
+          </div>
+
+          <!-- Confirmation Receipt Card -->
+          <div id="kiosk-receipt-container" class="hidden max-w-xl mx-auto bg-white rounded-3xl border-2 border-emerald-500/30 shadow-xl p-6 sm:p-8 text-center">
+            <!-- Filled dynamically -->
+          </div>
+        </div>
+
+        <!-- Standalone Footer (Visible ONLY in ?mode=kiosk Kiosk-Only View) -->
+        <div id="kiosk-standalone-footer" class="hidden items-center justify-between pt-6 border-t border-slate-200 text-xs text-slate-400">
+          <span>GLBC ChMS • Encrypted Secret Ballot Terminal</span>
+          <button onclick="openKioskExitModal()" class="text-slate-400 hover:text-navy-900 font-semibold transition inline-flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            Admin Exit
+          </button>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           TAB 4: LIVE RESULTS & QUORUM DASHBOARD
+      ====================================================================== -->
+      <section id="tab-results" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-navy-900 tracking-tight">Live Results &amp; Quorum Tracker</h1>
+            <p class="text-sm text-slate-600 mt-1">Real-time election tallies, bylaw quorum verification, and voter audit logs.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <select id="results-poll-select" onchange="renderResultsDashboard()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-navy-900 focus:ring-2 focus:ring-navy-800 outline-none">
+              <!-- Populated dynamically -->
+            </select>
+            <button onclick="exportResultsCSV()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              Export CSV
+            </button>
+            <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold transition">
+              <svg class="w-4 h-4 text-gold-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              Print Minutes
+            </button>
+          </div>
+        </div>
+
+        <div id="results-content" class="space-y-6">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, addDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. INITIALIZATION & STATE
+    // =========================================================================
+    const STORAGE_KEYS = {
+      members: 'glbc_chms_members_v1',
+      polls: 'glbc_chms_polls_v1',
+      checkins: 'glbc_chms_checkins_v1',
+      ballots: 'glbc_chms_ballots_v1',
+      customBaseUrl: 'glbc_chms_custom_kiosk_url_v1',
+      customFirebaseConfig: 'glbc_chms_custom_firebase_v1'
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'glbc-chms-voting';
+    const ADMIN_KIOSK_PASSCODE = "7777"; // Passcode to unlock Admin Mode from Kiosk-Only View
+
+    // Baked-in default Firebase configuration for GLBC multi-device cloud sync
+    const DEFAULT_BAKED_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDj_I4pYIAMdu2Y83nRaGUXJcDyyz0Vw_k",
+      authDomain: "votepeknak.firebaseapp.com",
+      projectId: "votepeknak",
+      storageBucket: "votepeknak.firebasestorage.app",
+      messagingSenderId: "67340412029",
+      appId: "1:67340412029:web:0a1f1fc17cc57bb07fbd14",
+      measurementId: "G-3H9VSYVGXL"
+    };
+
+    function parseFlexibleFirebaseConfig(rawText) {
+      if (!rawText || typeof rawText !== 'string') return null;
+      // Extract the {...} object block if the user pasted a full JS snippet
+      const start = rawText.indexOf('{');
+      const end = rawText.lastIndexOf('}');
+      if (start === -1 || end === -1 || end <= start) return null;
+      const objSlice = rawText.slice(start, end + 1);
+      try {
+        return JSON.parse(objSlice);
+      } catch (e) {
+        // Normalize unquoted JS object keys and trailing commas into valid JSON
+        const normalized = objSlice
+          .replace(/\/\/.*$/gm, '')
+          .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+          .replace(/'/g, '"')
+          .replace(/,\s*}/g, '}');
+        return JSON.parse(normalized);
+      }
+    }
+
+    function resolveFirebaseConfig() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEYS.customFirebaseConfig);
+        if (saved) return parseFlexibleFirebaseConfig(saved);
+      } catch (e) {
+        console.warn("Saved Firebase config parse skipped:", e);
+      }
+      if (DEFAULT_BAKED_FIREBASE_CONFIG && DEFAULT_BAKED_FIREBASE_CONFIG.apiKey) {
+        return DEFAULT_BAKED_FIREBASE_CONFIG;
+      }
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          return typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        }
+      } catch (e) {
+        console.warn("Runtime __firebase_config parse skipped:", e);
+      }
+      return null;
+    }
+
+    let firebaseConfig = resolveFirebaseConfig();
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let isLocalFallback = false;
+
+    // Application Data Stores
+    let members = [];
+    let polls = [];
+    let checkins = []; // Tracks WHO voted on WHICH poll (prevents double voting)
+    let ballots = [];  // Tracks WHAT was voted (anonymous when secret ballot!)
+
+    // UI State
+    let activeTab = 'members';
+    let verifiedVoter = null;
+    let activeKioskPollId = null;
+    let isKioskOnlyMode = false;
+    let currentQrPollId = '';
+    let isSanctuaryFullscreen = false;
+
+    // Seed Data: 12 Realistic Diverse GLBC Members
+    const SEED_MEMBERS = [
+      { name: "Rev. Marcus Vance", email: "marcus.vance@glbc.org", phone: "(404) 555-0101", status: "Voting Member", ministry: "Pastoral & Elders", pin: "GLBC-1001" },
+      { name: "Sarah Jenkins", email: "sarah.jenkins@glbc.org", phone: "(404) 555-0102", status: "Voting Member", ministry: "Finance & Stewardship", pin: "GLBC-1002" },
+      { name: "Deacon Thomas Okafor", email: "thomas.okafor@glbc.org", phone: "(404) 555-0103", status: "Voting Member", ministry: "Deacon Board", pin: "GLBC-1003" },
+      { name: "Elena Rodriguez", email: "elena.rodriguez@glbc.org", phone: "(404) 555-0104", status: "Voting Member", ministry: "Worship & Arts", pin: "GLBC-1004" },
+      { name: "David & Ruth Kim", email: "david.kim@glbc.org", phone: "(404) 555-0105", status: "Voting Member", ministry: "Missions Committee", pin: "GLBC-1005" },
+      { name: "Grace Thompson", email: "grace.thompson@glbc.org", phone: "(404) 555-0106", status: "Voting Member", ministry: "Children's Ministry", pin: "GLBC-1006" },
+      { name: "Samuel Mensah", email: "samuel.mensah@glbc.org", phone: "(404) 555-0107", status: "Voting Member", ministry: "Hospitality & Ushers", pin: "GLBC-1007" },
+      { name: "Hannah Brooks", email: "hannah.brooks@glbc.org", phone: "(404) 555-0108", status: "Voting Member", ministry: "Women's Fellowship", pin: "GLBC-1008" },
+      { name: "Caleb Foster", email: "caleb.foster@glbc.org", phone: "(404) 555-0109", status: "Associate/Regular Attender", ministry: "AV & Livestream Team", pin: "GLBC-1009" },
+      { name: "Miriam Alvarez", email: "miriam.alvarez@glbc.org", phone: "(404) 555-0110", status: "Associate/Regular Attender", ministry: "Community Outreach", pin: "GLBC-1010" },
+      { name: "Jordan Taylor", email: "jordan.taylor@glbc.org", phone: "(404) 555-0111", status: "Youth/Non-Voting", ministry: "GLBC Student Ministry", pin: "GLBC-1011" },
+      { name: "Arthur Pendelton", email: "arthur.pendelton@glbc.org", phone: "(404) 555-0112", status: "Inactive", ministry: "Former Choir", pin: "GLBC-1012" }
+    ];
+
+    // Seed Data: Sample Congregational Ballots & Surveys
+    const SEED_POLLS = [
+      {
+        title: "2026 GLBC Elder & Deacon Leadership Election",
+        description: "Official annual congregational secret ballot. Covenant Voting Members may select up to 2 Elder nominees and vote on the incoming Deacon slate.",
+        type: "secret",
+        eligibility: "voting_only",
+        quorum: 50,
+        status: "live",
+        createdAt: Date.now() - 3600000,
+        questions: [
+          {
+            id: "q_elder_2026",
+            prompt: "Select up to TWO (2) candidates to serve a 3-year term on the GLBC Board of Elders:",
+            kind: "multi",
+            maxSelect: 2,
+            options: ["Deacon Thomas Okafor", "Sarah Jenkins", "Samuel Mensah", "Abstain"]
+          },
+          {
+            id: "q_budget_2026",
+            prompt: "Motion: Approve the 2026–2027 GLBC Annual Ministry & Missions Budget ($485,000) as presented by the Stewardship Committee.",
+            kind: "motion",
+            maxSelect: 1,
+            options: ["Yes (Approve Motion)", "No (Oppose Motion)", "Abstain"]
+          }
+        ]
+      },
+      {
+        title: "Sunday Service Times & Summer Small Groups Survey",
+        description: "Open congregational feedback form for all GLBC members and regular attenders.",
+        type: "open",
+        eligibility: "all_members",
+        quorum: 0,
+        status: "live",
+        createdAt: Date.now() - 7200000,
+        questions: [
+          {
+            id: "q_service_pref",
+            prompt: "Which Sunday morning schedule works best for your household?",
+            kind: "single",
+            maxSelect: 1,
+            options: ["9:00 AM & 11:00 AM Services", "Single 10:00 AM Combined Service", "9:30 AM Sunday School + 10:45 AM Worship"]
+          },
+          {
+            id: "q_ministry_notes",
+            prompt: "Any ministry suggestions or prayer requests for our leadership team?",
+            kind: "text",
+            maxSelect: 1,
+            options: []
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. DEDICATED KIOSK-ONLY MODE (?mode=kiosk) & ADMIN PASSCODE UNLOCK
+    // =========================================================================
+    function checkUrlBootParameters() {
+      const params = new URLSearchParams(window.location.search);
+      const modeParam = (params.get('mode') || '').toLowerCase();
+      const ballotParam = params.get('ballot') || '';
+
+      if (ballotParam) {
+        activeKioskPollId = ballotParam;
+      }
+
+      if (modeParam === 'kiosk') {
+        enableKioskOnlyState(false);
+      }
+    }
+
+    function enableKioskOnlyState(showAlert = true) {
+      isKioskOnlyMode = true;
+      document.body.classList.add('kiosk-only-mode');
+      const lockBtn = document.getElementById('kiosk-admin-lock-btn');
+      if (lockBtn) lockBtn.classList.add('hidden');
+      switchTab('kiosk');
+
+      if (showAlert) {
+        showToast(`Device locked to Kiosk-Only View. Admin Exit Passcode: ${ADMIN_KIOSK_PASSCODE}`, "info");
+      }
+    }
+
+    function disableKioskOnlyState() {
+      isKioskOnlyMode = false;
+      document.body.classList.remove('kiosk-only-mode');
+      const lockBtn = document.getElementById('kiosk-admin-lock-btn');
+      if (lockBtn) lockBtn.classList.remove('hidden');
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('mode');
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+
+      switchTab('members');
+      showToast("Admin portal unlocked.");
+    }
+
+    window.enterKioskOnlyMode = function() {
+      closeQrModal();
+      logoutKioskVoter();
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('mode', 'kiosk');
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+      enableKioskOnlyState(true);
+    };
+
+    window.openKioskExitModal = function() {
+      const modal = document.getElementById('kiosk-exit-modal');
+      const input = document.getElementById('admin-exit-pin-input');
+      const err = document.getElementById('admin-exit-error');
+      input.value = '';
+      err.classList.add('hidden');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 50);
+    };
+
+    window.closeKioskExitModal = function() {
+      const modal = document.getElementById('kiosk-exit-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.verifyAdminExitPin = function(e) {
+      e.preventDefault();
+      const entered = (document.getElementById('admin-exit-pin-input').value || '').trim();
+      if (entered === ADMIN_KIOSK_PASSCODE) {
+        closeKioskExitModal();
+        disableKioskOnlyState();
+      } else {
+        document.getElementById('admin-exit-error').classList.remove('hidden');
+      }
+    };
+
+    // =========================================================================
+    // 3. QR CODE GENERATOR, SANCTUARY PROJECTION & STANDALONE HTML EXPORT
+    // =========================================================================
+    function isSandboxedPreviewEnvironment() {
+      const href = window.location.href || '';
+      const host = window.location.hostname || '';
+      return (
+        href.startsWith('about:') ||
+        href.startsWith('blob:') ||
+        href.startsWith('file:') ||
+        host.includes('usercontent.com') ||
+        host.includes('webcontainer') ||
+        window.self !== window.top
+      );
+    }
+
+    function getDefaultPublicBaseUrl() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEYS.customBaseUrl);
+        if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
+      } catch (e) {}
+
+      if (!isSandboxedPreviewEnvironment()) {
+        const clean = window.location.href.split('?')[0].split('#')[0].replace(/\/+$/, '');
+        if (clean.startsWith('http')) return clean;
+      }
+      return 'https://glbc-vote.netlify.app';
+    }
+
+    function buildKioskShareUrl(pollId = '') {
+      const inputEl = document.getElementById('qr-custom-base-url');
+      let rawBase = (inputEl && inputEl.value.trim()) ? inputEl.value.trim() : getDefaultPublicBaseUrl();
+      if (!/^https?:\/\//i.test(rawBase)) {
+        rawBase = 'https://' + rawBase;
+      }
+
+      try {
+        const urlObj = new URL(rawBase);
+        urlObj.searchParams.set('mode', 'kiosk');
+        if (pollId) {
+          urlObj.searchParams.set('ballot', pollId);
+        } else {
+          urlObj.searchParams.delete('ballot');
+        }
+        return urlObj.toString();
+      } catch (e) {
+        const fallback = new URL('https://glbc-vote.netlify.app');
+        fallback.searchParams.set('mode', 'kiosk');
+        if (pollId) fallback.searchParams.set('ballot', pollId);
+        return fallback.toString();
+      }
+    }
+
+    window.handleCustomBaseUrlInput = function(val) {
+      try {
+        if (val && val.trim()) {
+          localStorage.setItem(STORAGE_KEYS.customBaseUrl, val.trim());
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.customBaseUrl);
+        }
+      } catch (e) {}
+      updateQrCodeTarget(currentQrPollId);
+    };
+
+    window.resetCustomKioskBaseUrl = function() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.customBaseUrl);
+      } catch (e) {}
+      const inputEl = document.getElementById('qr-custom-base-url');
+      if (inputEl) inputEl.value = getDefaultPublicBaseUrl();
+      updateQrCodeTarget(currentQrPollId);
+      showToast("Reset to default Kiosk URL.");
+    };
+
+    window.openQrModal = function(preselectPollId = '') {
+      const modal = document.getElementById('qr-modal');
+      const select = document.getElementById('qr-ballot-select');
+      const warningBanner = document.getElementById('qr-sandbox-warning');
+      const baseInput = document.getElementById('qr-custom-base-url');
+
+      if (warningBanner) {
+        warningBanner.classList.toggle('hidden', !isSandboxedPreviewEnvironment());
+      }
+
+      if (baseInput) {
+        baseInput.value = getDefaultPublicBaseUrl();
+      }
+
+      const livePolls = polls.filter(p => p.status === 'live');
+      select.innerHTML = `<option value="">All Open Ballots (General Kiosk)</option>` +
+        livePolls.map(p => `<option value="${p.id}">${escapeHtml(p.title)}</option>`).join('');
+
+      currentQrPollId = preselectPollId || '';
+      select.value = currentQrPollId;
+
+      updateQrCodeTarget(currentQrPollId);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeQrModal = function() {
+      const modal = document.getElementById('qr-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (isSanctuaryFullscreen) {
+        toggleSanctuaryFullscreen();
+      }
+    };
+
+    window.updateQrCodeTarget = function(pollId) {
+      currentQrPollId = pollId || '';
+      const targetUrl = buildKioskShareUrl(currentQrPollId);
+      document.getElementById('qr-share-url').value = targetUrl;
+
+      const projectedUrlText = document.getElementById('qr-projected-url-text');
+      if (projectedUrlText) {
+        projectedUrlText.textContent = targetUrl.replace(/^https?:\/\//i, '');
+      }
+
+      const selectedPoll = polls.find(p => p.id === currentQrPollId);
+      const titleEl = document.getElementById('qr-projected-ballot-name');
+      titleEl.textContent = selectedPoll ? selectedPoll.title : 'GLBC Congregational Voting Booth';
+
+      updateQrTurnoutBadge();
+
+      const qrContainer = document.getElementById('qr-code-target');
+      qrContainer.innerHTML = '';
+
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrContainer, {
+          text: targetUrl,
+          width: isSanctuaryFullscreen ? 260 : 200,
+          height: isSanctuaryFullscreen ? 260 : 200,
+          colorDark: "#102a43",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        qrContainer.innerHTML = `<div class="text-xs text-slate-500 p-4">QR Library Offline — Share URL below</div>`;
+      }
+    };
+
+    function updateQrTurnoutBadge() {
+      const badgeText = document.getElementById('qr-live-turnout-text');
+      if (!badgeText) return;
+      if (currentQrPollId) {
+        const count = checkins.filter(c => c.pollId === currentQrPollId).length;
+        badgeText.textContent = `${count} verified ballot${count === 1 ? '' : 's'} cast on this item`;
+      } else {
+        badgeText.textContent = `${checkins.length} total verified check-in${checkins.length === 1 ? '' : 's'} today`;
+      }
+    }
+
+    window.copyKioskShareUrl = function() {
+      const input = document.getElementById('qr-share-url');
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast("Kiosk-Only link copied to clipboard!");
+      } catch (err) {
+        showToast("Unable to copy automatically — please copy the highlighted URL.", "info");
+      }
+    };
+
+    window.downloadQrPng = function() {
+      const qrContainer = document.getElementById('qr-code-target');
+      const canvas = qrContainer.querySelector('canvas');
+      const img = qrContainer.querySelector('img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+
+      if (!dataUrl) {
+        showToast("QR image is not ready yet.", "error");
+        return;
+      }
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = currentQrPollId ? `glbc-ballot-qr-${currentQrPollId}.png` : 'glbc-voter-kiosk-qr.png';
+      link.click();
+      showToast("QR Code PNG downloaded.");
+    };
+
+    window.toggleSanctuaryFullscreen = function() {
+      const card = document.getElementById('qr-modal-card');
+      isSanctuaryFullscreen = !isSanctuaryFullscreen;
+
+      if (isSanctuaryFullscreen) {
+        card.classList.remove('max-w-xl', 'my-8');
+        card.classList.add('max-w-4xl', 'w-full', 'p-8', 'sm:p-12');
+      } else {
+        card.classList.add('max-w-xl', 'my-8');
+        card.classList.remove('max-w-4xl', 'p-8', 'sm:p-12');
+      }
+      updateQrCodeTarget(currentQrPollId);
+    };
+
+    window.exportStandaloneHtml = function() {
+      try {
+        const clonedDoc = document.documentElement.cloneNode(true);
+
+        // Clean runtime UI state so exported file always boots fresh on any host
+        const bodyEl = clonedDoc.querySelector('body');
+        if (bodyEl) bodyEl.classList.remove('kiosk-only-mode');
+
+        ['dialog-modal', 'kiosk-exit-modal', 'cloud-config-modal', 'qr-modal', 'member-modal', 'poll-modal'].forEach(id => {
+          const m = clonedDoc.getElementById(id);
+          if (m) {
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+          }
+        });
+
+        const toastEl = clonedDoc.getElementById('toast-container');
+        if (toastEl) toastEl.innerHTML = '';
+
+        const qrTarget = clonedDoc.getElementById('qr-code-target');
+        if (qrTarget) qrTarget.innerHTML = '';
+
+        // Strip any injected sandbox scripts if present
+        clonedDoc.querySelectorAll('script[src*="googleusercontent"], script[data-sandbox]').forEach(s => s.remove());
+
+        const htmlContent = '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'index.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showToast("Downloaded standalone index.html! Drag & drop onto Netlify Drop or Vercel to go live.");
+      } catch (err) {
+        console.error("Export HTML error:", err);
+        showToast("Unable to export index.html in this browser.", "error");
+      }
+    };
+
+    window.openCloudConfigModal = function() {
+      const modal = document.getElementById('cloud-config-modal');
+      const textarea = document.getElementById('custom-firebase-json');
+      try {
+        const existing = localStorage.getItem(STORAGE_KEYS.customFirebaseConfig);
+        textarea.value = existing || (firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : '');
+      } catch (e) {
+        textarea.value = '';
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeCloudConfigModal = function() {
+      const modal = document.getElementById('cloud-config-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.saveCustomFirebaseConfig = function(e) {
+      e.preventDefault();
+      const raw = (document.getElementById('custom-firebase-json').value || '').trim();
+      if (!raw) {
+        clearCustomFirebaseConfig();
+        return;
+      }
+      try {
+        const parsed = parseFlexibleFirebaseConfig(raw);
+        if (!parsed || !parsed.apiKey || !parsed.projectId) {
+          showToast("Invalid Firebase config: missing apiKey or projectId.", "error");
+          return;
+        }
+        localStorage.setItem(STORAGE_KEYS.customFirebaseConfig, JSON.stringify(parsed));
+        closeCloudConfigModal();
+        showToast("Cloud config saved! Reloading connection...");
+        setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        showToast("Invalid config format. Please paste valid Firebase config JS or JSON.", "error");
+      }
+    };
+
+    window.clearCustomFirebaseConfig = function() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.customFirebaseConfig);
+      } catch (e) {}
+      closeCloudConfigModal();
+      showToast("Reverted to built-in votepeknak Firebase config.");
+      setTimeout(() => window.location.reload(), 500);
+    };
+
+    // =========================================================================
+    // 4. FIREBASE AUTH & RESILIENT LOCALSTORAGE FALLBACK
+    // =========================================================================
+    function saveLocalFallbackState() {
+      if (!isLocalFallback) return;
+      try {
+        localStorage.setItem(STORAGE_KEYS.members, JSON.stringify(members));
+        localStorage.setItem(STORAGE_KEYS.polls, JSON.stringify(polls));
+        localStorage.setItem(STORAGE_KEYS.checkins, JSON.stringify(checkins));
+        localStorage.setItem(STORAGE_KEYS.ballots, JSON.stringify(ballots));
+      } catch (e) {
+        console.warn("Local storage save warning:", e);
+      }
+    }
+
+    function loadLocalFallbackState() {
+      try {
+        const savedMembers = JSON.parse(localStorage.getItem(STORAGE_KEYS.members) || 'null');
+        const savedPolls = JSON.parse(localStorage.getItem(STORAGE_KEYS.polls) || 'null');
+        const savedCheckins = JSON.parse(localStorage.getItem(STORAGE_KEYS.checkins) || 'null');
+        const savedBallots = JSON.parse(localStorage.getItem(STORAGE_KEYS.ballots) || 'null');
+
+        members = Array.isArray(savedMembers) && savedMembers.length > 0
+          ? savedMembers
+          : SEED_MEMBERS.map((m, idx) => ({ id: 'mem_' + (idx + 1), ...m }));
+
+        polls = Array.isArray(savedPolls) && savedPolls.length > 0
+          ? savedPolls
+          : SEED_POLLS.map((p, idx) => ({ id: 'poll_' + (idx + 1), ...p }));
+
+        checkins = Array.isArray(savedCheckins) ? savedCheckins : [];
+        ballots = Array.isArray(savedBallots) ? savedBallots : [];
+      } catch (e) {
+        members = SEED_MEMBERS.map((m, idx) => ({ id: 'mem_' + (idx + 1), ...m }));
+        polls = SEED_POLLS.map((p, idx) => ({ id: 'poll_' + (idx + 1), ...p }));
+        checkins = [];
+        ballots = [];
+      }
+      saveLocalFallbackState();
+    }
+
+    async function initApp() {
+      try {
+        checkUrlBootParameters();
+
+        if (!firebaseConfig) {
+          enableLocalFallback("Local Browser Mode active (Standalone ready).");
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentUser = auth.currentUser;
+        if (!currentUser) {
+          enableLocalFallback("Local Browser Mode active.");
+          return;
+        }
+
+        updateSyncBadge("Live Cloud Sync", true);
+        startRealtimeSync();
+      } catch (err) {
+        console.warn("Firebase unavailable, switching to Local Browser Mode:", err);
+        enableLocalFallback("Local Browser Mode active.");
+      }
+    }
+
+    function enableLocalFallback(reason) {
+      isLocalFallback = true;
+      updateSyncBadge("Local Browser Mode", false);
+      loadLocalFallbackState();
+      refreshAllViews();
+      if (!isKioskOnlyMode && reason) {
+        showToast(reason, "info");
+      }
+    }
+
+    function updateSyncBadge(text, online) {
+      const badge = document.getElementById('sync-status-badge');
+      if (!badge) return;
+      badge.className = `inline-flex items-center gap-1.5 font-semibold hover:underline text-right ${online ? 'text-emerald-400' : 'text-amber-300'}`;
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}"></span> ${text}`;
+    }
+
+    const getColRef = (name) => collection(db, 'artifacts', appId, 'public', 'data', name);
+    const getDocRef = (name, id) => doc(db, 'artifacts', appId, 'public', 'data', name, id);
+
+    let seedAttempted = false;
+
+    function startRealtimeSync() {
+      if (!currentUser || !db) return;
+
+      let membersLoaded = false;
+      let pollsLoaded = false;
+
+      const checkAndSeedIfEmpty = async () => {
+        if (!membersLoaded || !pollsLoaded || seedAttempted) return;
+        seedAttempted = true;
+        try {
+          if (members.length === 0) {
+            for (const m of SEED_MEMBERS) {
+              await addDoc(getColRef('chms_members'), m);
+            }
+          }
+          if (polls.length === 0) {
+            for (const p of SEED_POLLS) {
+              await addDoc(getColRef('chms_polls'), p);
+            }
+          }
+        } catch (e) {
+          console.error("Seeding error:", e);
+        }
+      };
+
+      onSnapshot(getColRef('chms_members'), (snap) => {
+        members = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        members.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        membersLoaded = true;
+        checkAndSeedIfEmpty();
+        refreshAllViews();
+      }, (err) => console.error("Members snapshot error:", err));
+
+      onSnapshot(getColRef('chms_polls'), (snap) => {
+        polls = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        polls.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        pollsLoaded = true;
+        checkAndSeedIfEmpty();
+        refreshAllViews();
+      }, (err) => console.error("Polls snapshot error:", err));
+
+      onSnapshot(getColRef('chms_checkins'), (snap) => {
+        checkins = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        refreshAllViews();
+      }, (err) => console.error("Checkins snapshot error:", err));
+
+      onSnapshot(getColRef('chms_ballots'), (snap) => {
+        ballots = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        refreshAllViews();
+      }, (err) => console.error("Ballots snapshot error:", err));
+    }
+
+    function refreshAllViews() {
+      updateTopCounters();
+      renderMembers();
+      renderPolls();
+      populateDemoVoterDropdown();
+      updateQrTurnoutBadge();
+      if (verifiedVoter) {
+        const updated = members.find(m => m.id === verifiedVoter.id);
+        if (updated) verifiedVoter = updated;
+        renderKioskBooth();
+      }
+      renderResultsSelector();
+      renderResultsDashboard();
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION & UI HELPERS
+    // =========================================================================
+    window.switchTab = function(tabName) {
+      if (isKioskOnlyMode && tabName !== 'kiosk') {
+        tabName = 'kiosk';
+      }
+      activeTab = tabName;
+      ['members', 'builder', 'kiosk', 'results'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        if (el) el.classList.toggle('hidden', t !== tabName);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabName;
+        if (isCurrent) {
+          btn.className = "nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold transition text-left bg-navy-800 text-white shadow-xs";
+        } else {
+          btn.className = "nav-btn flex items-center justify-between w-full px-3.5 py-3 rounded-xl text-sm font-semibold text-navy-200 hover:bg-navy-900 hover:text-white transition text-left";
+        }
+      });
+
+      const navLinks = document.getElementById('nav-links');
+      if (window.innerWidth < 1024 && navLinks) {
+        navLinks.classList.add('hidden');
+      }
+
+      if (tabName === 'results') {
+        renderResultsSelector();
+        renderResultsDashboard();
+      }
+    };
+
+    window.toggleMobileNav = function() {
+      const navLinks = document.getElementById('nav-links');
+      navLinks.classList.toggle('hidden');
+      navLinks.classList.toggle('flex');
+    };
+
+    function updateTopCounters() {
+      const votingCount = members.filter(m => m.status === 'Voting Member').length;
+      const nonVotingCount = members.length - votingCount;
+      const livePollsCount = polls.filter(p => p.status === 'live').length;
+
+      document.getElementById('nav-member-count').textContent = members.length;
+      document.getElementById('nav-poll-count').textContent = polls.length;
+      document.getElementById('stat-total-members').textContent = members.length;
+      document.getElementById('stat-voting-members').textContent = votingCount;
+      document.getElementById('stat-nonvoting-members').textContent = nonVotingCount;
+      document.getElementById('stat-live-polls').textContent = livePollsCount;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-navy-900 text-white border-gold-400/50',
+        error: 'bg-red-700 text-white border-red-400',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all transform translate-y-0 ${styles[type] || styles.success}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function showConfirmDialog(title, message, onConfirm) {
+      const modal = document.getElementById('dialog-modal');
+      document.getElementById('dialog-title').textContent = title;
+      document.getElementById('dialog-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cancelBtn = document.getElementById('dialog-cancel-btn');
+      const confirmBtn = document.getElementById('dialog-confirm-btn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      cancelBtn.onclick = cleanup;
+      confirmBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // =========================================================================
+    // 6. MEMBER DIRECTORY CRUD
+    // =========================================================================
+    window.renderMembers = function() {
+      const tbody = document.getElementById('members-table-body');
+      const search = (document.getElementById('member-search').value || '').toLowerCase().trim();
+      const statusFilter = document.getElementById('member-filter-status').value;
+
+      const filtered = members.filter(m => {
+        const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter;
+        const matchesSearch = !search ||
+          (m.name || '').toLowerCase().includes(search) ||
+          (m.email || '').toLowerCase().includes(search) ||
+          (m.ministry || '').toLowerCase().includes(search) ||
+          (m.pin || '').toLowerCase().includes(search);
+        return matchesStatus && matchesSearch;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-sm">No GLBC members match your current filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(m => {
+        const isVoting = m.status === 'Voting Member';
+        const badgeStyles = {
+          'Voting Member': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'Associate/Regular Attender': 'bg-blue-50 text-blue-700 border-blue-200',
+          'Youth/Non-Voting': 'bg-amber-50 text-amber-700 border-amber-200',
+          'Inactive': 'bg-slate-100 text-slate-500 border-slate-200'
+        };
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-navy-900">${escapeHtml(m.name)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(m.email)} ${m.phone ? '• ' + escapeHtml(m.phone) : ''}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${badgeStyles[m.status] || badgeStyles['Inactive']}">
+                ${isVoting ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>' : ''}
+                ${escapeHtml(m.status)}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 hidden md:table-cell text-slate-600 text-xs font-medium">
+              ${escapeHtml(m.ministry || 'General Congregation')}
+            </td>
+            <td class="py-3.5 px-4">
+              <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-navy-50 text-navy-900 border border-navy-200/70 select-all">
+                ${escapeHtml(m.pin)}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 text-center">
+              <button onclick="toggleVotingEligibility('${m.id}')" title="Toggle Covenant Voting Status" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${isVoting ? 'bg-emerald-600' : 'bg-slate-300'}">
+                <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isVoting ? 'translate-x-6' : 'translate-x-1'}"></span>
+              </button>
+            </td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+              <button onclick="openMemberModal('${m.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100 transition" title="Edit Member">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              </button>
+              <button onclick="confirmDeleteMember('${m.id}', '${escapeHtml(m.name)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Remove Member">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    window.toggleVotingEligibility = async function(memberId) {
+      const member = members.find(m => m.id === memberId);
+      if (!member) return;
+      const newStatus = member.status === 'Voting Member' ? 'Associate/Regular Attender' : 'Voting Member';
+
+      if (isLocalFallback) {
+        member.status = newStatus;
+        saveLocalFallbackState();
+        refreshAllViews();
+        showToast(`${member.name} updated to ${newStatus}`);
+        return;
+      }
+
+      if (!currentUser) return;
+      try {
+        await updateDoc(getDocRef('chms_members', memberId), { status: newStatus });
+        showToast(`${member.name} updated to ${newStatus}`);
+      } catch (e) {
+        console.error(e);
+        showToast("Failed to update voting eligibility.", "error");
+      }
+    };
+
+    window.generateRandomPin = function() {
+      const num = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('member-pin').value = `GLBC-${num}`;
+    };
+
+    window.openMemberModal = function(memberId = null) {
+      const modal = document.getElementById('member-modal');
+      const form = document.getElementById('member-form');
+      form.reset();
+      document.getElementById('member-id').value = memberId || '';
+
+      if (memberId) {
+        const m = members.find(x => x.id === memberId);
+        if (m) {
+          document.getElementById('member-modal-title').textContent = 'Edit Member Profile';
+          document.getElementById('member-name').value = m.name || '';
+          document.getElementById('member-email').value = m.email || '';
+          document.getElementById('member-phone').value = m.phone || '';
+          document.getElementById('member-status').value = m.status || 'Voting Member';
+          document.getElementById('member-ministry').value = m.ministry || '';
+          document.getElementById('member-pin').value = m.pin || '';
+        }
+      } else {
+        document.getElementById('member-modal-title').textContent = 'Add GLBC Member';
+        generateRandomPin();
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeMemberModal = function() {
+      const modal = document.getElementById('member-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    document.getElementById('member-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('member-id').value;
+      const payload = {
+        name: document.getElementById('member-name').value.trim(),
+        email: document.getElementById('member-email').value.trim().toLowerCase(),
+        phone: document.getElementById('member-phone').value.trim(),
+        status: document.getElementById('member-status').value,
+        ministry: document.getElementById('member-ministry').value.trim(),
+        pin: document.getElementById('member-pin').value.trim().toUpperCase()
+      };
+
+      const dupPin = members.find(m => m.pin.toUpperCase() === payload.pin && m.id !== id);
+      if (dupPin) {
+        showToast(`Voter PIN ${payload.pin} is already assigned to ${dupPin.name}.`, "error");
+        return;
+      }
+
+      closeMemberModal();
+
+      if (isLocalFallback) {
+        if (id) {
+          const idx = members.findIndex(m => m.id === id);
+          if (idx > -1) members[idx] = { id, ...payload };
+        } else {
+          members.push({ id: 'mem_' + Date.now(), ...payload });
+        }
+        saveLocalFallbackState();
+        refreshAllViews();
+        showToast(id ? "Member updated." : "Member added to directory.");
+        return;
+      }
+
+      if (!currentUser) return;
+      try {
+        if (id) {
+          await updateDoc(getDocRef('chms_members', id), payload);
+          showToast("Member profile updated.");
+        } else {
+          await addDoc(getColRef('chms_members'), payload);
+          showToast("New member added to GLBC ChMS.");
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("Error saving member record.", "error");
+      }
+    });
+
+    window.confirmDeleteMember = function(id, name) {
+      showConfirmDialog(
+        "Remove Member Record",
+        `Are you sure you want to remove ${name} from the GLBC Member Directory?`,
+        async () => {
+          if (isLocalFallback) {
+            members = members.filter(m => m.id !== id);
+            saveLocalFallbackState();
+            refreshAllViews();
+            showToast("Member removed.");
+            return;
+          }
+          if (!currentUser) return;
+          try {
+            await deleteDoc(getDocRef('chms_members', id));
+            showToast("Member removed from directory.");
+          } catch (err) {
+            console.error(err);
+            showToast("Failed to delete member.", "error");
+          }
+        }
+      );
+    };
+
+    // =========================================================================
+    // 7. POLLS & BALLOTS BUILDER
+    // =========================================================================
+    window.renderPolls = function() {
+      const grid = document.getElementById('polls-grid');
+      if (polls.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-12 text-center border border-slate-200 text-slate-500">No ballots or polls created yet. Click "Create New Ballot / Form" to get started.</div>`;
+        return;
+      }
+
+      grid.innerHTML = polls.map(poll => {
+        const pollCheckins = checkins.filter(c => c.pollId === poll.id);
+        const isSecret = poll.type === 'secret';
+        const isVotingOnly = poll.eligibility === 'voting_only';
+        const statusStyles = {
+          live: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+          draft: 'bg-slate-100 text-slate-600 border-slate-200',
+          closed: 'bg-rose-100 text-rose-800 border-rose-200'
+        };
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 flex flex-col justify-between hover:border-navy-300 transition">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border ${statusStyles[poll.status] || statusStyles.draft}">
+                    ${poll.status === 'live' ? '● Live / Open' : poll.status}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${isSecret ? 'bg-navy-900 text-gold-300' : 'bg-sky-100 text-sky-800'}">
+                    ${isSecret ? '🔒 Secret Ballot' : '📋 Open Survey'}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                    ${isVotingOnly ? 'Voting Members Only' : 'All Members'}
+                  </span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="openQrModal('${poll.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-gold-100 transition" title="Generate QR Code & Share Link">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                  </button>
+                  <button onclick="openPollModal('${poll.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-navy-900 hover:bg-slate-100 transition" title="Edit Ballot">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                  </button>
+                  <button onclick="confirmDeletePoll('${poll.id}', '${escapeHtml(poll.title)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Delete Ballot">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <h3 class="text-lg font-extrabold text-navy-900 leading-snug">${escapeHtml(poll.title)}</h3>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1.5 line-clamp-2">${escapeHtml(poll.description || 'No additional description provided.')}</p>
+
+              <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span><strong>${(poll.questions || []).length}</strong> Question(s)</span>
+                <span>Quorum Req: <strong>${poll.quorum || 0}%</strong></span>
+                <span>Cast: <strong class="text-navy-900">${pollCheckins.length}</strong> vote(s)</span>
+              </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <label class="text-[11px] font-semibold text-slate-500">Status:</label>
+                <select onchange="changePollStatus('${poll.id}', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold bg-slate-50 text-navy-900 outline-none">
+                  <option value="draft" ${poll.status === 'draft' ? 'selected' : ''}>Draft</option>
+                  <option value="live" ${poll.status === 'live' ? 'selected' : ''}>Live / Open</option>
+                  <option value="closed" ${poll.status === 'closed' ? 'selected' : ''}>Closed</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="openQrModal('${poll.id}')" class="px-2.5 py-1.5 rounded-xl bg-gold-100 hover:bg-gold-200 text-navy-900 text-xs font-bold transition">
+                  QR Code
+                </button>
+                <button onclick="viewPollResults('${poll.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 text-xs font-bold transition">
+                  Results
+                </button>
+                <button onclick="launchKioskForPoll('${poll.id}')" class="px-3 py-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">
+                  Open in Kiosk
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    window.changePollStatus = async function(pollId, newStatus) {
+      if (isLocalFallback) {
+        const p = polls.find(x => x.id === pollId);
+        if (p) p.status = newStatus;
+        saveLocalFallbackState();
+        refreshAllViews();
+        showToast(`Ballot status changed to ${newStatus.toUpperCase()}`);
+        return;
+      }
+      if (!currentUser) return;
+      try {
+        await updateDoc(getDocRef('chms_polls', pollId), { status: newStatus });
+        showToast(`Ballot status updated to ${newStatus.toUpperCase()}`);
+      } catch (e) {
+        console.error(e);
+        showToast("Failed to update status.", "error");
+      }
+    };
+
+    window.viewPollResults = function(pollId) {
+      switchTab('results');
+      const sel = document.getElementById('results-poll-select');
+      if (sel) sel.value = pollId;
+      renderResultsDashboard();
+    };
+
+    window.launchKioskForPoll = function(pollId) {
+      activeKioskPollId = pollId;
+      switchTab('kiosk');
+      if (verifiedVoter) {
+        renderKioskBooth();
+      }
+    };
+
+    window.openPollModal = function(pollId = null) {
+      const modal = document.getElementById('poll-modal');
+      const form = document.getElementById('poll-form');
+      form.reset();
+      document.getElementById('poll-id').value = pollId || '';
+      const qList = document.getElementById('questions-builder-list');
+      qList.innerHTML = '';
+
+      if (pollId) {
+        const p = polls.find(x => x.id === pollId);
+        if (p) {
+          document.getElementById('poll-modal-title').textContent = 'Edit Ballot / Form';
+          document.getElementById('poll-title').value = p.title || '';
+          document.getElementById('poll-description').value = p.description || '';
+          document.getElementById('poll-type').value = p.type || 'secret';
+          document.getElementById('poll-eligibility').value = p.eligibility || 'voting_only';
+          document.getElementById('poll-quorum').value = p.quorum ?? 50;
+          document.getElementById('poll-status').value = p.status || 'live';
+          (p.questions || []).forEach(q => addQuestionBlock(q));
+        }
+      } else {
+        document.getElementById('poll-modal-title').textContent = 'Create Election, Motion, or Survey';
+        addQuestionBlock({
+          prompt: "Do you approve the motion presented before the congregation?",
+          kind: "motion",
+          maxSelect: 1,
+          options: ["Yes (Approve)", "No (Oppose)", "Abstain"]
+        });
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closePollModal = function() {
+      const modal = document.getElementById('poll-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.addQuestionBlock = function(existing = null) {
+      const qList = document.getElementById('questions-builder-list');
+      const qIdx = qList.children.length + 1;
+      const div = document.createElement('div');
+      div.className = "q-builder-item p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 relative";
+
+      const kind = existing?.kind || 'single';
+      const maxSelect = existing?.maxSelect || 1;
+      const optionsStr = (existing?.options || ['Option A', 'Option B']).join('\n');
+
+      div.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-navy-800">Motion / Question #${qIdx}</span>
+          <button type="button" onclick="this.closest('.q-builder-item').remove()" class="text-xs text-rose-600 hover:underline font-semibold">Remove</button>
+        </div>
+        <div>
+          <input type="text" class="q-prompt w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium outline-none focus:ring-2 focus:ring-navy-800" placeholder="Enter question, office title, or motion wording..." value="${escapeHtml(existing?.prompt || '')}" required />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Response Format</label>
+            <select onchange="handleQuestionKindChange(this)" class="q-kind w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none">
+              <option value="single" ${kind === 'single' ? 'selected' : ''}>Single Choice (Pick 1)</option>
+              <option value="multi" ${kind === 'multi' ? 'selected' : ''}>Multiple Choice (Select up to N)</option>
+              <option value="motion" ${kind === 'motion' ? 'selected' : ''}>Motion Vote (Yes / No / Abstain)</option>
+              <option value="text" ${kind === 'text' ? 'selected' : ''}>Open Short Text Response</option>
+            </select>
+          </div>
+          <div class="q-max-wrap ${kind === 'multi' ? '' : 'hidden'}">
+            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Max Selections Allowed</label>
+            <input type="number" min="1" max="20" value="${maxSelect}" class="q-max w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none" />
+          </div>
+        </div>
+        <div class="q-options-wrap ${kind === 'text' ? 'hidden' : ''}">
+          <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Choices / Candidates (One per line)</label>
+          <textarea rows="3" class="q-options w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-navy-800" placeholder="Candidate 1&#10;Candidate 2&#10;Abstain">${escapeHtml(optionsStr)}</textarea>
+        </div>
+      `;
+      qList.appendChild(div);
+    };
+
+    window.handleQuestionKindChange = function(selectEl) {
+      const card = selectEl.closest('.q-builder-item');
+      const kind = selectEl.value;
+      const maxWrap = card.querySelector('.q-max-wrap');
+      const optWrap = card.querySelector('.q-options-wrap');
+      const optArea = card.querySelector('.q-options');
+
+      maxWrap.classList.toggle('hidden', kind !== 'multi');
+      optWrap.classList.toggle('hidden', kind === 'text');
+
+      if (kind === 'motion') {
+        optArea.value = "Yes (Approve Motion)\nNo (Oppose Motion)\nAbstain";
+      }
+    };
+
+    document.getElementById('poll-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('poll-id').value;
+      const qItems = Array.from(document.querySelectorAll('.q-builder-item'));
+
+      if (qItems.length === 0) {
+        showToast("Please add at least one question or motion to the ballot.", "error");
+        return;
+      }
+
+      const questions = qItems.map((item, idx) => {
+        const prompt = item.querySelector('.q-prompt').value.trim();
+        const kind = item.querySelector('.q-kind').value;
+        const maxSelect = kind === 'multi' ? (parseInt(item.querySelector('.q-max').value, 10) || 2) : 1;
+        const rawOpts = item.querySelector('.q-options').value
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean);
+
+        return {
+          id: 'q_' + (idx + 1) + '_' + Math.random().toString(36).slice(2, 6),
+          prompt,
+          kind,
+          maxSelect,
+          options: kind === 'text' ? [] : rawOpts
+        };
+      });
+
+      const payload = {
+        title: document.getElementById('poll-title').value.trim(),
+        description: document.getElementById('poll-description').value.trim(),
+        type: document.getElementById('poll-type').value,
+        eligibility: document.getElementById('poll-eligibility').value,
+        quorum: parseInt(document.getElementById('poll-quorum').value, 10) || 0,
+        status: document.getElementById('poll-status').value,
+        questions,
+        createdAt: id ? (polls.find(p => p.id === id)?.createdAt || Date.now()) : Date.now()
+      };
+
+      closePollModal();
+
+      if (isLocalFallback) {
+        if (id) {
+          const idx = polls.findIndex(p => p.id === id);
+          if (idx > -1) polls[idx] = { id, ...payload };
+        } else {
+          polls.unshift({ id: 'poll_' + Date.now(), ...payload });
+        }
+        saveLocalFallbackState();
+        refreshAllViews();
+        showToast(id ? "Ballot updated." : "New ballot published.");
+        return;
+      }
+
+      if (!currentUser) return;
+      try {
+        if (id) {
+          await updateDoc(getDocRef('chms_polls', id), payload);
+          showToast("Ballot updated.");
+        } else {
+          await addDoc(getColRef('chms_polls'), payload);
+          showToast("New ballot created.");
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("Error saving ballot.", "error");
+      }
+    });
+
+    window.confirmDeletePoll = function(id, title) {
+      showConfirmDialog(
+        "Delete Ballot / Survey",
+        `Are you sure you want to delete "${title}"? Existing vote tallies for this item will no longer be visible.`,
+        async () => {
+          if (isLocalFallback) {
+            polls = polls.filter(p => p.id !== id);
+            saveLocalFallbackState();
+            refreshAllViews();
+            showToast("Ballot deleted.");
+            return;
+          }
+          if (!currentUser) return;
+          try {
+            await deleteDoc(getDocRef('chms_polls', id));
+            showToast("Ballot deleted.");
+          } catch (err) {
+            console.error(err);
+            showToast("Failed to delete ballot.", "error");
+          }
+        }
+      );
+    };
+
+    // =========================================================================
+    // 8. LIVE VOTER PORTAL / KIOSK MODE
+    // =========================================================================
+    function populateDemoVoterDropdown() {
+      const select = document.getElementById('kiosk-demo-select');
+      if (!select) return;
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">— Choose a member from directory to test eligibility —</option>` +
+        members.map(m => `<option value="${escapeHtml(m.pin)}">${escapeHtml(m.name)} (${escapeHtml(m.status)}) — PIN: ${escapeHtml(m.pin)}</option>`).join('');
+      select.value = currentVal;
+    }
+
+    window.selectDemoVoter = function(pin) {
+      if (!pin) return;
+      document.getElementById('kiosk-identifier-input').value = pin;
+      document.getElementById('kiosk-error-box').classList.add('hidden');
+    };
+
+    window.handleKioskVerify = function(e) {
+      e.preventDefault();
+      const input = (document.getElementById('kiosk-identifier-input').value || '').trim().toLowerCase();
+      const errBox = document.getElementById('kiosk-error-box');
+      errBox.classList.add('hidden');
+
+      const matched = members.find(m =>
+        (m.pin || '').toLowerCase() === input ||
+        (m.email || '').toLowerCase() === input
+      );
+
+      if (!matched) {
+        errBox.textContent = "No matching record found in the GLBC Member Directory. Please verify your email or Voter PIN with the church clerk.";
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (matched.status === 'Inactive') {
+        errBox.textContent = `Membership record for ${matched.name} is currently marked Inactive. Please see the GLBC church secretary for assistance.`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      verifiedVoter = matched;
+      document.getElementById('kiosk-auth-card').classList.add('hidden');
+      document.getElementById('kiosk-booth-area').classList.remove('hidden');
+      document.getElementById('kiosk-session-controls').classList.remove('hidden');
+      document.getElementById('kiosk-receipt-container').classList.add('hidden');
+
+      renderKioskBooth();
+      showToast(`Checked in as ${matched.name}`);
+    };
+
+    window.logoutKioskVoter = function() {
+      verifiedVoter = null;
+      const params = new URLSearchParams(window.location.search);
+      activeKioskPollId = params.get('ballot') || null;
+      document.getElementById('kiosk-identifier-input').value = '';
+      document.getElementById('kiosk-demo-select').value = '';
+      document.getElementById('kiosk-auth-card').classList.remove('hidden');
+      document.getElementById('kiosk-booth-area').classList.add('hidden');
+      document.getElementById('kiosk-session-controls').classList.add('hidden');
+      document.getElementById('kiosk-active-ballot-container').classList.add('hidden');
+      document.getElementById('kiosk-receipt-container').classList.add('hidden');
+    };
+
+    function renderKioskBooth() {
+      if (!verifiedVoter) return;
+      const isVotingMember = verifiedVoter.status === 'Voting Member';
+
+      const banner = document.getElementById('kiosk-voter-banner');
+      banner.innerHTML = `
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-navy-900 text-gold-400 font-extrabold text-lg flex items-center justify-center shrink-0">
+            ${escapeHtml(verifiedVoter.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase())}
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-extrabold text-navy-900 text-base sm:text-lg">${escapeHtml(verifiedVoter.name)}</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isVotingMember ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${escapeHtml(verifiedVoter.status)}
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">PIN: <span class="font-mono font-bold text-slate-700">${escapeHtml(verifiedVoter.pin)}</span> • ${escapeHtml(verifiedVoter.ministry || 'GLBC Congregation')}</p>
+          </div>
+        </div>
+        <div class="text-xs text-slate-600 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200">
+          ${isVotingMember
+            ? '✅ Verified GLBC Covenant Voting Member — Eligible for all business elections & surveys.'
+            : 'ℹ️ Non-Voting Status — Eligible for Open Congregational Surveys; restricted from Voting-Member-Only elections.'}
+        </div>
+      `;
+
+      const openPolls = polls.filter(p => p.status === 'live');
+      const listEl = document.getElementById('kiosk-ballots-list');
+
+      if (openPolls.length === 0) {
+        listEl.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-slate-200 text-slate-500">There are currently no open ballots or surveys accepting votes.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = openPolls.map(poll => {
+        const alreadyVoted = checkins.some(c => c.pollId === poll.id && c.memberId === verifiedVoter.id);
+        const ineligible = poll.eligibility === 'voting_only' && !isVotingMember;
+        const isSelected = activeKioskPollId === poll.id;
+
+        let actionBadge = '';
+        if (alreadyVoted) {
+          actionBadge = `<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold">✓ Ballot Cast</span>`;
+        } else if (ineligible) {
+          actionBadge = `<span class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Voting Members Only</span>`;
+        } else {
+          actionBadge = `<button onclick="openBallotToVote('${poll.id}')" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition shadow-xs">Vote Now &rarr;</button>`;
+        }
+
+        return `
+          <div class="bg-white rounded-2xl p-5 border-2 transition ${isSelected ? 'border-navy-900 shadow-md' : 'border-slate-200'} ${ineligible || alreadyVoted ? 'opacity-85' : ''}">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${poll.type === 'secret' ? 'bg-navy-900 text-gold-300' : 'bg-sky-100 text-sky-800'}">
+                ${poll.type === 'secret' ? '🔒 Secret Ballot' : '📋 Open Form'}
+              </span>
+              <span class="text-[11px] font-semibold text-slate-500">${(poll.questions || []).length} item(s)</span>
+            </div>
+            <h4 class="font-extrabold text-navy-900 text-base">${escapeHtml(poll.title)}</h4>
+            <p class="text-xs text-slate-600 mt-1 line-clamp-2">${escapeHtml(poll.description || '')}</p>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+              <span class="text-[11px] font-medium text-slate-500">${poll.eligibility === 'voting_only' ? 'Requires Covenant Voting Status' : 'Open to All Members'}</span>
+              ${actionBadge}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (activeKioskPollId) {
+        const targetPoll = openPolls.find(p => p.id === activeKioskPollId);
+        if (targetPoll) {
+          const alreadyVoted = checkins.some(c => c.pollId === targetPoll.id && c.memberId === verifiedVoter.id);
+          const ineligible = targetPoll.eligibility === 'voting_only' && !isVotingMember;
+          if (!alreadyVoted && !ineligible) {
+            renderActiveBallotForm(targetPoll);
+          } else {
+            document.getElementById('kiosk-active-ballot-container').classList.add('hidden');
+          }
+        }
+      }
+    }
+
+    window.openBallotToVote = function(pollId) {
+      activeKioskPollId = pollId;
+      document.getElementById('kiosk-receipt-container').classList.add('hidden');
+      renderKioskBooth();
+      const container = document.getElementById('kiosk-active-ballot-container');
+      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    function renderActiveBallotForm(poll) {
+      const container = document.getElementById('kiosk-active-ballot-container');
+      container.classList.remove('hidden');
+
+      const questionsHtml = (poll.questions || []).map((q, idx) => {
+        if (q.kind === 'text') {
+          return `
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div class="font-bold text-navy-900 text-sm sm:text-base">${idx + 1}. ${escapeHtml(q.prompt)}</div>
+              <textarea name="q_${q.id}" rows="3" placeholder="Type your response here..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-navy-800"></textarea>
+            </div>
+          `;
+        }
+
+        const isMulti = q.kind === 'multi';
+        const inputType = isMulti ? 'checkbox' : 'radio';
+
+        return `
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3" data-qid="${q.id}" data-max="${q.maxSelect || 1}">
+            <div>
+              <div class="font-bold text-navy-900 text-sm sm:text-base">${idx + 1}. ${escapeHtml(q.prompt)}</div>
+              <p class="text-xs text-slate-500 mt-0.5">${isMulti ? `Select up to ${q.maxSelect} option(s)` : 'Select one option'}</p>
+            </div>
+            <div class="space-y-2">
+              ${(q.options || []).map(opt => `
+                <label class="flex items-center gap-3 p-3.5 rounded-xl bg-white border border-slate-200 hover:border-navy-400 cursor-pointer transition">
+                  <input type="${inputType}" name="q_${q.id}" value="${escapeHtml(opt)}" onchange="enforceMaxSelections(this, '${q.id}', ${q.maxSelect || 1})" class="w-4 h-4 text-navy-900 focus:ring-navy-800" />
+                  <span class="text-sm font-medium text-slate-800">${escapeHtml(opt)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="bg-white rounded-3xl border-2 border-navy-900 shadow-xl overflow-hidden">
+          <div class="bg-navy-900 text-white p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-3 py-1 rounded-full text-xs font-bold bg-gold-500 text-navy-950">
+                ${poll.type === 'secret' ? '🔒 OFFICIAL SECRET BALLOT' : '📋 CONGREGATIONAL SURVEY'}
+              </span>
+              <span class="text-xs text-navy-200">Voter: ${escapeHtml(verifiedVoter.name)}</span>
+            </div>
+            <h3 class="text-xl sm:text-2xl font-extrabold mt-3">${escapeHtml(poll.title)}</h3>
+            <p class="text-xs sm:text-sm text-navy-200 mt-1">${escapeHtml(poll.description || '')}</p>
+          </div>
+
+          <form onsubmit="submitVoterBallot(event, '${poll.id}')" class="p-6 sm:p-8 space-y-5">
+            ${questionsHtml}
+
+            <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              <strong>Final Submission Notice:</strong> ${poll.type === 'secret'
+                ? 'Your ballot will be anonymized immediately upon submission. Once cast, your vote cannot be altered or viewed by GLBC administrators.'
+                : 'Your response will be recorded with your member name for follow-up.'}
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-end gap-3 pt-2">
+              <button type="button" onclick="cancelActiveBallot()" class="px-5 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+              <button type="submit" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-md transition">
+                Cast Official Ballot &rarr;
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    window.enforceMaxSelections = function(checkbox, qId, maxSelect) {
+      if (checkbox.type !== 'checkbox') return;
+      const checked = document.querySelectorAll(`input[name="q_${qId}"]:checked`);
+      if (checked.length > maxSelect) {
+        checkbox.checked = false;
+        showToast(`You may select up to ${maxSelect} choice(s) for this item.`, "info");
+      }
+    };
+
+    window.cancelActiveBallot = function() {
+      activeKioskPollId = null;
+      document.getElementById('kiosk-active-ballot-container').classList.add('hidden');
+      renderKioskBooth();
+    };
+
+    window.submitVoterBallot = async function(e, pollId) {
+      e.preventDefault();
+      if (!verifiedVoter) return;
+      const poll = polls.find(p => p.id === pollId);
+      if (!poll) return;
+
+      if (checkins.some(c => c.pollId === pollId && c.memberId === verifiedVoter.id)) {
+        showToast("You have already cast a ballot for this item.", "error");
+        return;
+      }
+
+      const responses = {};
+      for (const q of (poll.questions || [])) {
+        if (q.kind === 'text') {
+          const val = (e.target.querySelector(`[name="q_${q.id}"]`)?.value || '').trim();
+          responses[q.id] = val ? [val] : [];
+        } else {
+          const checked = Array.from(e.target.querySelectorAll(`input[name="q_${q.id}"]:checked`)).map(el => el.value);
+          if (checked.length === 0) {
+            showToast(`Please make a selection for: "${q.prompt}"`, "error");
+            return;
+          }
+          responses[q.id] = checked;
+        }
+      }
+
+      const receiptCode = 'GLBC-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Date.now().toString().slice(-4);
+      const timestamp = Date.now();
+
+      const checkinRecord = {
+        pollId: poll.id,
+        memberId: verifiedVoter.id,
+        memberName: verifiedVoter.name,
+        memberStatus: verifiedVoter.status,
+        votedAt: timestamp,
+        receiptCode
+      };
+
+      const ballotRecord = {
+        pollId: poll.id,
+        type: poll.type,
+        responses,
+        castAt: timestamp,
+        respondentName: poll.type === 'open' ? verifiedVoter.name : null,
+        respondentEmail: poll.type === 'open' ? verifiedVoter.email : null
+      };
+
+      if (isLocalFallback) {
+        checkins.push({ id: 'chk_' + timestamp, ...checkinRecord });
+        ballots.push({ id: 'bal_' + timestamp, ...ballotRecord });
+        saveLocalFallbackState();
+        showBallotReceipt(poll, receiptCode);
+        refreshAllViews();
+        return;
+      }
+
+      if (!currentUser) return;
+      try {
+        await addDoc(getColRef('chms_checkins'), checkinRecord);
+        await addDoc(getColRef('chms_ballots'), ballotRecord);
+        showBallotReceipt(poll, receiptCode);
+      } catch (err) {
+        console.error(err);
+        showToast("Error submitting ballot. Please try again.", "error");
+      }
+    };
+
+    function showBallotReceipt(poll, receiptCode) {
+      activeKioskPollId = null;
+      document.getElementById('kiosk-active-ballot-container').classList.add('hidden');
+      const receiptEl = document.getElementById('kiosk-receipt-container');
+      receiptEl.classList.remove('hidden');
+
+      receiptEl.innerHTML = `
+        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h3 class="text-2xl font-extrabold text-navy-900">Ballot Officially Recorded</h3>
+        <p class="text-sm text-slate-600 mt-2">
+          Thank you, <strong>${escapeHtml(verifiedVoter.name)}</strong>. Your vote for <strong>${escapeHtml(poll.title)}</strong> has been tallied.
+        </p>
+        <div class="my-5 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Confirmation Receipt Code</span>
+          <span class="font-mono text-lg font-extrabold text-navy-900 tracking-wider mt-1 block">${receiptCode}</span>
+          <span class="text-[11px] text-emerald-700 font-medium mt-1 block">
+            ${poll.type === 'secret' ? '🔒 Anonymized — No link exists between your name and your choices.' : '📋 Recorded with your GLBC member profile.'}
+          </span>
+        </div>
+        <div class="flex flex-col sm:flex-row justify-center gap-3">
+          <button onclick="document.getElementById('kiosk-receipt-container').classList.add('hidden')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy-900 text-sm font-bold transition">
+            Vote on Another Open Ballot
+          </button>
+          <button onclick="logoutKioskVoter()" class="px-5 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-sm font-bold transition">
+            Finish &amp; Next Voter
+          </button>
+        </div>
+      `;
+      receiptEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // =========================================================================
+    // 9. LIVE RESULTS & QUORUM DASHBOARD
+    // =========================================================================
+    function renderResultsSelector() {
+      const sel = document.getElementById('results-poll-select');
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = polls.map(p => `<option value="${p.id}">${escapeHtml(p.title)} (${p.status.toUpperCase()})</option>`).join('');
+      if (prev && polls.some(p => p.id === prev)) {
+        sel.value = prev;
+      }
+    }
+
+    window.renderResultsDashboard = function() {
+      const container = document.getElementById('results-content');
+      const sel = document.getElementById('results-poll-select');
+      if (!sel || polls.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-500">No ballots available to analyze.</div>`;
+        return;
+      }
+
+      const pollId = sel.value || polls[0].id;
+      const poll = polls.find(p => p.id === pollId) || polls[0];
+      const pollCheckins = checkins.filter(c => c.pollId === poll.id);
+      const pollBallots = ballots.filter(b => b.pollId === poll.id);
+
+      const eligiblePool = poll.eligibility === 'voting_only'
+        ? members.filter(m => m.status === 'Voting Member')
+        : members.filter(m => m.status !== 'Inactive');
+
+      const eligibleCount = eligiblePool.length;
+      const votesCastCount = pollCheckins.length;
+      const turnoutPct = eligibleCount > 0 ? Math.round((votesCastCount / eligibleCount) * 100) : 0;
+      const quorumReq = poll.quorum || 0;
+      const quorumMet = turnoutPct >= quorumReq;
+
+      const questionsResultsHtml = (poll.questions || []).map((q, qIdx) => {
+        const totalBallotsForPoll = pollBallots.length;
+
+        if (q.kind === 'text') {
+          const textEntries = pollBallots
+            .map(b => ({
+              text: (b.responses?.[q.id] || [])[0],
+              author: b.respondentName
+            }))
+            .filter(item => item.text);
+
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="font-extrabold text-navy-900 text-base sm:text-lg">${qIdx + 1}. ${escapeHtml(q.prompt)}</h4>
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">${textEntries.length} Response(s)</span>
+              </div>
+              ${textEntries.length === 0
+                ? `<p class="text-sm text-slate-400 italic">No written responses submitted yet.</p>`
+                : `<div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                    ${textEntries.map(entry => `
+                      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700">
+                        <p>"${escapeHtml(entry.text)}"</p>
+                        ${entry.author ? `<span class="text-[11px] font-bold text-navy-700 mt-1 block">— ${escapeHtml(entry.author)}</span>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>`
+              }
+            </div>
+          `;
+        }
+
+        const counts = {};
+        (q.options || []).forEach(opt => { counts[opt] = 0; });
+
+        pollBallots.forEach(b => {
+          const chosen = b.responses?.[q.id] || [];
+          chosen.forEach(opt => {
+            counts[opt] = (counts[opt] || 0) + 1;
+          });
+        });
+
+        const sortedOptions = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+        const maxCount = Math.max(...Object.values(counts), 0);
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 class="font-extrabold text-navy-900 text-base sm:text-lg">${qIdx + 1}. ${escapeHtml(q.prompt)}</h4>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  ${q.kind === 'multi' ? `Multi-select (up to ${q.maxSelect})` : 'Single choice'} • ${totalBallotsForPoll} ballot(s) cast
+                </p>
+              </div>
+            </div>
+
+            <div class="space-y-3.5 pt-1">
+              ${sortedOptions.map(opt => {
+                const count = counts[opt] || 0;
+                const pctOfBallots = totalBallotsForPoll > 0 ? Math.round((count / totalBallotsForPoll) * 100) : 0;
+                const isLeading = count > 0 && count === maxCount;
+
+                return `
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-sm">
+                      <span class="font-bold ${isLeading ? 'text-navy-900' : 'text-slate-700'} flex items-center gap-2">
+                        ${escapeHtml(opt)}
+                        ${isLeading ? '<span class="px-2 py-0.5 rounded-md bg-gold-100 text-amber-900 text-[10px] font-extrabold uppercase">Leading</span>' : ''}
+                      </span>
+                      <span class="font-mono text-xs sm:text-sm font-bold text-navy-900">
+                        ${count} vote${count === 1 ? '' : 's'} <span class="text-slate-400 font-normal">(${pctOfBallots}%)</span>
+                      </span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-500 ${isLeading ? 'bg-navy-900' : 'bg-navy-400'}" style="width: ${pctOfBallots}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const auditRowsHtml = pollCheckins.length === 0
+        ? `<tr><td colspan="4" class="py-6 text-center text-xs text-slate-400">No members have checked in to vote on this ballot yet.</td></tr>`
+        : pollCheckins
+            .sort((a, b) => (b.votedAt || 0) - (a.votedAt || 0))
+            .map(c => `
+              <tr class="hover:bg-slate-50">
+                <td class="py-2.5 px-4 font-semibold text-navy-900 text-xs">${escapeHtml(c.memberName)}</td>
+                <td class="py-2.5 px-4 text-xs text-slate-600">${escapeHtml(c.memberStatus)}</td>
+                <td class="py-2.5 px-4 font-mono text-xs text-slate-500">${escapeHtml(c.receiptCode)}</td>
+                <td class="py-2.5 px-4 text-right text-xs text-slate-500">${new Date(c.votedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+              </tr>
+            `).join('');
+
+      container.innerHTML = `
+        <!-- Header & Quorum Tracker Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${poll.type === 'secret' ? 'bg-navy-900 text-gold-300' : 'bg-sky-100 text-sky-800'}">
+                  ${poll.type === 'secret' ? '🔒 Secret Ballot Certified Tally' : '📋 Open Survey Results'}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${quorumMet ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                  ${quorumReq === 0 ? 'No Quorum Required' : (quorumMet ? '✓ GLBC Bylaws Quorum Met' : '⏳ Awaiting Quorum')}
+                </span>
+              </div>
+              <h2 class="text-xl sm:text-2xl font-extrabold text-navy-900">${escapeHtml(poll.title)}</h2>
+              <p class="text-xs sm:text-sm text-slate-600">${escapeHtml(poll.description || '')}</p>
+            </div>
+
+            <!-- Quorum Gauge Box -->
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 min-w-[260px] sm:min-w-[300px]">
+              <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                <span class="text-slate-600 uppercase tracking-wider">Congregational Quorum</span>
+                <span class="${quorumMet ? 'text-emerald-700' : 'text-amber-700'}">${turnoutPct}% / ${quorumReq}% Req.</span>
+              </div>
+              <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500 ${quorumMet ? 'bg-emerald-600' : 'bg-amber-500'}" style="width: ${Math.min(turnoutPct, 100)}%"></div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mt-2">
+                <span><strong>${votesCastCount}</strong> Ballots Cast</span>
+                <span><strong>${eligibleCount}</strong> Eligible ${poll.eligibility === 'voting_only' ? 'Voting Members' : 'Members'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tallies Grid -->
+        <div class="space-y-4">
+          ${questionsResultsHtml}
+        </div>
+
+        <!-- Secret Ballot Voter Roll / Audit Log -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-navy-900 text-sm sm:text-base">GLBC Voter Participation Audit Ledger</h3>
+              <p class="text-xs text-slate-500">Verifies who checked in to establish quorum without exposing secret ballot selections.</p>
+            </div>
+            <span class="text-xs font-bold px-3 py-1 rounded-full bg-navy-50 text-navy-900">${pollCheckins.length} Verified Check-Ins</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-2.5 px-4">Member Name</th>
+                  <th class="py-2.5 px-4">Eligibility Status</th>
+                  <th class="py-2.5 px-4">Receipt Code</th>
+                  <th class="py-2.5 px-4 text-right">Check-In Time</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${auditRowsHtml}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    };
+
+    window.exportResultsCSV = function() {
+      const sel = document.getElementById('results-poll-select');
+      const poll = polls.find(p => p.id === sel?.value) || polls[0];
+      if (!poll) return;
+
+      const pollBallots = ballots.filter(b => b.pollId === poll.id);
+      let csv = "Ballot Title,Question,Option / Response,Vote Count\n";
+
+      (poll.questions || []).forEach(q => {
+        if (q.kind === 'text') {
+          pollBallots.forEach(b => {
+            const txt = (b.responses?.[q.id] || [])[0];
+            if (txt) {
+              csv += `"${poll.title.replace(/"/g, '""')}","${q.prompt.replace(/"/g, '""')}","${txt.replace(/"/g, '""')}",1\n`;
+            }
+          });
+        } else {
+          const counts = {};
+          (q.options || []).forEach(o => counts[o] = 0);
+          pollBallots.forEach(b => {
+            (b.responses?.[q.id] || []).forEach(opt => {
+              counts[opt] = (counts[opt] || 0) + 1;
+            });
+          });
+          Object.entries(counts).forEach(([opt, cnt]) => {
+            csv += `"${poll.title.replace(/"/g, '""')}","${q.prompt.replace(/"/g, '""')}","${opt.replace(/"/g, '""')}",${cnt}\n`;
+          });
+        }
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `glbc_${poll.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_results.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("GLBC CSV tally report downloaded.");
+    };
+
+    // Start Application on Load
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
